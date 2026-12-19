@@ -50,6 +50,13 @@ Analog input gpio for ESP32C2 is GPIO00 ~ GPIO04. 12Bits width.
 Analog input gpio for ESP32C3 is GPIO00 ~ GPIO04. 12Bits width.   
 Analog input gpio for ESP32C6 is GPIO00 ~ GPIO06. 12Bits width.   
 
+## ESP System Settings
+When using the USB port provided by the USB Serial/JTAG Controller Console, you need to enable the following line in sdkconfig.
+```
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+```
+<img width="659" height="486" alt="config-usb-serial" src="https://github.com/user-attachments/assets/b9ccfa2a-769e-4029-b461-3308eb2a6659" />
+
 # Wireing
 |JOYSTICK||ESP32|ESP32-S2/S3|ESP32-C2/C3/C6||
 |:-:|:-:|:-:|:-:|:-:|:-:|
