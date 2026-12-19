@@ -202,11 +202,11 @@ void joy_stick(void *pvParameters)
 
 		vrx = 0;
 		vry = 0;
-		if (adc_raw[0] == vrx_low) vrx = -1;
-		if (adc_raw[0] == vrx_high) vrx = 1;
+		if (adc_raw[0] <= vrx_low) vrx = -1;
+		if (adc_raw[0] >= vrx_high) vrx = 1;
 		ESP_LOGD(TAG, "vrx_low=%"PRIi32" vrx_center=%"PRIi32" vrx_high=%"PRIi32" vrx=%d", vrx_low, vrx_center, vrx_high, vrx);
-		if (adc_raw[1] == vry_low) vry = -1;
-		if (adc_raw[1] == vry_high) vry = 1;
+		if (adc_raw[1] <= vry_low) vry = -1;
+		if (adc_raw[1] >= vry_high) vry = 1;
 		ESP_LOGD(TAG, "vry_low=%"PRIi32" vry_center=%"PRIi32" vry_high=%"PRIi32" vry=%d", vry_low, vry_center, vry_high, vry);
 		ESP_LOGI(TAG, "vrx:%d vry:%d sw=%d", vrx, vry, sw);
 
