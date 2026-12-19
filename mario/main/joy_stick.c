@@ -16,7 +16,6 @@
 #include "freertos/queue.h"
 #include "freertos/message_buffer.h"
 #include "esp_log.h"
-#include "soc/adc_channel.h"
 #include "esp_adc/adc_oneshot.h"
 #include "nvs_flash.h"
 #include "nvs.h"
@@ -36,43 +35,6 @@ esp_err_t NVS_write_key(nvs_handle_t my_handle, char * key, int32_t value);
 
 int map(int x, int in_min, int in_max, int out_min, int out_max) {
 	return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
-}
-
-// convert from gpio to adc1 channel
-adc_channel_t gpio2adc(int gpio) {
-#if CONFIG_IDF_TARGET_ESP32
-	if (gpio == 32) return ADC1_GPIO32_CHANNEL;
-	if (gpio == 33) return ADC1_GPIO33_CHANNEL;
-	if (gpio == 34) return ADC1_GPIO34_CHANNEL;
-	if (gpio == 35) return ADC1_GPIO35_CHANNEL;
-	if (gpio == 36) return ADC1_GPIO36_CHANNEL;
-	if (gpio == 37) return ADC1_GPIO37_CHANNEL;
-	if (gpio == 38) return ADC1_GPIO38_CHANNEL;
-	if (gpio == 39) return ADC1_GPIO39_CHANNEL;
-
-#elif CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32S3
-	if (gpio == 1) return ADC1_GPIO1_CHANNEL;
-	if (gpio == 2) return ADC1_GPIO2_CHANNEL;
-	if (gpio == 3) return ADC1_GPIO3_CHANNEL;
-	if (gpio == 4) return ADC1_GPIO4_CHANNEL;
-	if (gpio == 5) return ADC1_GPIO5_CHANNEL;
-	if (gpio == 6) return ADC1_GPIO6_CHANNEL;
-	if (gpio == 7) return ADC1_GPIO7_CHANNEL;
-	if (gpio == 8) return ADC1_GPIO8_CHANNEL;
-	if (gpio == 9) return ADC1_GPIO9_CHANNEL;
-	if (gpio == 10) return ADC1_GPIO10_CHANNEL;
-
-#else
-	if (gpio == 0) return ADC1_GPIO0_CHANNEL;
-	if (gpio == 1) return ADC1_GPIO1_CHANNEL;
-	if (gpio == 2) return ADC1_GPIO2_CHANNEL;
-	if (gpio == 3) return ADC1_GPIO3_CHANNEL;
-	if (gpio == 4) return ADC1_GPIO4_CHANNEL;
-	if (gpio == 5) return ADC1_GPIO5_CHANNEL;
-	if (gpio == 6) return ADC1_GPIO6_CHANNEL;
-
-#endif
-	return -1;
 }
 
 void calibration(adc_oneshot_unit_handle_t adc1_handle, adc_channel_t adc1_channel_vrx, adc_channel_t adc1_channel_vry, int32_t *adc_avr) {
@@ -110,9 +72,23 @@ void joy_stick(void *pvParameters)
 		.bitwidth = ADC_BITWIDTH_DEFAULT,
 		.atten = ADC_ATTEN_DB_12,
 	};
-	adc_channel_t adc1_channel_vrx = gpio2adc(CONFIG_VRX_GPIO);
+
+	// Get ADC channel from the given GPIO number
+	adc_unit_t unit_id;
+	adc_channel_t adc1_channel_vrx;
+	esp_err_t err = adc_oneshot_io_to_channel(CONFIG_VRX_GPIO, &unit_id, &adc1_channel_vrx);
+	if (err != ESP_OK) {
+		ESP_LOGE(TAG, "adc_oneshot_io_to_channel fail CONFIG_VRX_GPIO=%d", CONFIG_VRX_GPIO);
+		vTaskDelete(NULL);
+	}
 	ESP_LOGI(TAG, "CONFIG_VRX_GPIO=%d adc1_channel_vrx=%d", CONFIG_VRX_GPIO, adc1_channel_vrx);
-	adc_channel_t adc1_channel_vry = gpio2adc(CONFIG_VRY_GPIO);
+
+	adc_channel_t adc1_channel_vry;
+	err = adc_oneshot_io_to_channel(CONFIG_VRY_GPIO, &unit_id, &adc1_channel_vry);
+	if (err != ESP_OK) {
+		ESP_LOGE(TAG, "adc_oneshot_io_to_channel fail CONFIG_VRY_GPIO=%d", CONFIG_VRY_GPIO);
+		vTaskDelete(NULL);
+	}
 	ESP_LOGI(TAG, "CONFIG_VRY_GPIO=%d adc1_channel_vry=%d", CONFIG_VRY_GPIO, adc1_channel_vry);
 	ESP_ERROR_CHECK(adc_oneshot_config_channel(adc1_handle, adc1_channel_vrx, &config));
 	ESP_ERROR_CHECK(adc_oneshot_config_channel(adc1_handle, adc1_channel_vry, &config));
@@ -123,7 +99,6 @@ void joy_stick(void *pvParameters)
 
 	// Open NVS
 	ESP_LOGI(TAG, "Opening Non-Volatile Storage handle... ");
-	esp_err_t err;
 	nvs_handle_t nvs_handle;
 	err = nvs_open("storage", NVS_READWRITE, &nvs_handle);
 	if (err != ESP_OK) {
@@ -212,10 +187,10 @@ void joy_stick(void *pvParameters)
 	int adc_raw[2];
 	while (1) {
 		ESP_ERROR_CHECK(adc_oneshot_read(adc1_handle, adc1_channel_vrx, &adc_raw[0]));
-		ESP_LOGI(TAG, "ADC%d Channel[%d] Raw Data: %d", ADC_UNIT_1 + 1, adc1_channel_vrx, adc_raw[0]);
+		ESP_LOGD(TAG, "ADC%d Channel[%d] Raw Data: %d", ADC_UNIT_1 + 1, adc1_channel_vrx, adc_raw[0]);
 
 		ESP_ERROR_CHECK(adc_oneshot_read(adc1_handle, adc1_channel_vry, &adc_raw[1]));
-		ESP_LOGI(TAG, "ADC%d Channel[%d] Raw Data: %d", ADC_UNIT_1 + 1, adc1_channel_vry, adc_raw[1]);
+		ESP_LOGD(TAG, "ADC%d Channel[%d] Raw Data: %d", ADC_UNIT_1 + 1, adc1_channel_vry, adc_raw[1]);
 
 		sw = 0;
 		int sw_new = gpio_get_level(GPIO_INPUT);
@@ -227,12 +202,12 @@ void joy_stick(void *pvParameters)
 
 		vrx = 0;
 		vry = 0;
-		if (adc_raw[0] == vrx_low)	vrx = -1;
-		if (adc_raw[0] == vrx_high)  vrx = 1;
-		ESP_LOGI(TAG, "vrx_low=%"PRIi32" vrx_center=%"PRIi32" vrx_high=%"PRIi32" vrx=%d", vrx_low, vrx_center, vrx_high, vrx);
+		if (adc_raw[0] == vrx_low) vrx = -1;
+		if (adc_raw[0] == vrx_high) vrx = 1;
+		ESP_LOGD(TAG, "vrx_low=%"PRIi32" vrx_center=%"PRIi32" vrx_high=%"PRIi32" vrx=%d", vrx_low, vrx_center, vrx_high, vrx);
 		if (adc_raw[1] == vry_low) vry = -1;
 		if (adc_raw[1] == vry_high) vry = 1;
-		ESP_LOGI(TAG, "vry_low=%"PRIi32" vry_center=%"PRIi32" vry_high=%"PRIi32" vry=%d", vry_low, vry_center, vry_high, vry);
+		ESP_LOGD(TAG, "vry_low=%"PRIi32" vry_center=%"PRIi32" vry_high=%"PRIi32" vry=%d", vry_low, vry_center, vry_high, vry);
 		ESP_LOGI(TAG, "vrx:%d vry:%d sw=%d", vrx, vry, sw);
 
 		// Send WEB request
