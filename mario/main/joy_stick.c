@@ -37,6 +37,22 @@ int map(int x, int in_min, int in_max, int out_min, int out_max) {
 	return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
 }
 
+// convert from gpio number to adc1 channel
+adc_channel_t gpio2adc(int gpio) {
+	adc_unit_t adc_unit_id;
+	adc_channel_t adc_channel;
+	esp_err_t err = adc_oneshot_io_to_channel(gpio, &adc_unit_id, &adc_channel);
+	if (err != ESP_OK) {
+		ESP_LOGE(TAG, "adc_oneshot_io_to_channel fail gpio=%d", gpio);
+		return -1;
+	}
+	if (adc_unit_id != ADC_UNIT_1) {
+		ESP_LOGE(TAG, "gpio[%d] is not adc1", gpio);
+		return -1;
+	}
+	return adc_channel;
+}
+
 void calibration(adc_oneshot_unit_handle_t adc1_handle, adc_channel_t adc1_channel_vrx, adc_channel_t adc1_channel_vry, int32_t *adc_avr) {
 	int adc_raw[2];
 	int32_t adc_sum[2];
@@ -72,23 +88,9 @@ void joy_stick(void *pvParameters)
 		.bitwidth = ADC_BITWIDTH_DEFAULT,
 		.atten = ADC_ATTEN_DB_12,
 	};
-
-	// Get ADC channel from the given GPIO number
-	adc_unit_t unit_id;
-	adc_channel_t adc1_channel_vrx;
-	esp_err_t err = adc_oneshot_io_to_channel(CONFIG_VRX_GPIO, &unit_id, &adc1_channel_vrx);
-	if (err != ESP_OK) {
-		ESP_LOGE(TAG, "adc_oneshot_io_to_channel fail CONFIG_VRX_GPIO=%d", CONFIG_VRX_GPIO);
-		vTaskDelete(NULL);
-	}
+	adc_channel_t adc1_channel_vrx = gpio2adc(CONFIG_VRX_GPIO);
 	ESP_LOGI(TAG, "CONFIG_VRX_GPIO=%d adc1_channel_vrx=%d", CONFIG_VRX_GPIO, adc1_channel_vrx);
-
-	adc_channel_t adc1_channel_vry;
-	err = adc_oneshot_io_to_channel(CONFIG_VRY_GPIO, &unit_id, &adc1_channel_vry);
-	if (err != ESP_OK) {
-		ESP_LOGE(TAG, "adc_oneshot_io_to_channel fail CONFIG_VRY_GPIO=%d", CONFIG_VRY_GPIO);
-		vTaskDelete(NULL);
-	}
+	adc_channel_t adc1_channel_vry = gpio2adc(CONFIG_VRY_GPIO);
 	ESP_LOGI(TAG, "CONFIG_VRY_GPIO=%d adc1_channel_vry=%d", CONFIG_VRY_GPIO, adc1_channel_vry);
 	ESP_ERROR_CHECK(adc_oneshot_config_channel(adc1_handle, adc1_channel_vrx, &config));
 	ESP_ERROR_CHECK(adc_oneshot_config_channel(adc1_handle, adc1_channel_vry, &config));
@@ -100,7 +102,7 @@ void joy_stick(void *pvParameters)
 	// Open NVS
 	ESP_LOGI(TAG, "Opening Non-Volatile Storage handle... ");
 	nvs_handle_t nvs_handle;
-	err = nvs_open("storage", NVS_READWRITE, &nvs_handle);
+	esp_err_t err = nvs_open("storage", NVS_READWRITE, &nvs_handle);
 	if (err != ESP_OK) {
 		ESP_LOGE(TAG, "Error (%s) opening NVS handle", esp_err_to_name(err));
 		while(1) {
